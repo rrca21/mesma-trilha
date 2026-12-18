@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>Mesma Trilha</title>
+<meta name="theme-color" content="#0b5d63">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#f4f2ee;--ink:#15181c;--ida:#0b7f87;--volta:#d9481c;--mk:#6b3fa0;--panel:#fff;--mut:#6b6f76;--line:#dcd8d0}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1416;--ink:#eef1f2;--ida:#3cc4cc;--volta:#ff7a4d;--mk:#b38bea;--panel:#182124;--mut:#9aa3a6;--line:#2a3538}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
+#app{display:flex;flex-direction:column;height:100%;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
+header h1{font-size:18px;margin:0;flex:1}
+#st{font-size:13px;color:var(--mut);text-align:right}
+#wrap{position:relative;flex:1;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#hud{position:absolute;left:10px;right:10px;top:10px;display:flex;gap:8px;flex-wrap:wrap;pointer-events:none}
+.chip{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:14px;box-shadow:0 1px 3px #0002}
+.chip b{font-size:17px}
+#guide{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:var(--panel);border:2px solid var(--volta);border-radius:16px;padding:10px 16px;display:none;align-items:center;gap:14px;box-shadow:0 2px 8px #0003}
+#arrow{width:64px;height:64px;transition:transform .2s}
+#guide .t{font-size:15px}#guide .t b{font-size:22px}
+#side{position:absolute;right:10px;bottom:12px;display:flex;flex-direction:column;gap:8px}
+.ic{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:20px;display:grid;place-items:center}
+footer{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 12px;border-top:1px solid var(--line)}
+button{font:inherit;font-weight:600;border:0;border-radius:12px;min-height:50px;padding:8px;background:var(--line);color:var(--ink);cursor:pointer}
+button.p{background:var(--ida);color:#fff}button.v{background:var(--volta);color:#fff}
+button:disabled{opacity:.4}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+dialog{border:0;border-radius:16px;background:var(--panel);color:var(--ink);width:min(92vw,440px);padding:18px;max-height:85vh}
+dialog::backdrop{background:#0007}
+dialog h2{margin:0 0 10px;font-size:20px}
+dialog p{margin:6px 0;color:var(--mut);font-size:15px}
+label{display:block;margin:12px 0 4px;font-weight:600;font-size:15px}
+select,input{font:inherit;font-size:16px;width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.row{display:flex;gap:8px;margin-top:14px}.row button{flex:1}
+#list div{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+#list span{flex:1;font-size:15px}#list button{min-height:40px;padding:4px 10px;font-size:14px}
+</style>
+</head>
+<body>
+<div id="app">
+<header><h1>Mesma Trilha</h1><div id="st">Parado</div></header>
+<div id="wrap">
+  <canvas id="cv"></canvas>
+  <div id="hud">
+    <div class="chip">Ida <b id="dIda">0 m</b></div>
+    <div class="chip" id="srcChip">Fonte: <b id="src">—</b></div>
+    <div class="chip">Passos <b id="steps">0</b></div>
+  </div>
+  <div id="side">
+    <button class="ic" id="bFollow" aria-label="Centralizar em mim">◎</button>
+    <button class="ic" id="bFit" aria-label="Ver trilha inteira">⤢</button>
+    <button class="ic" id="bMenu" aria-label="Menu">☰</button>
+  </div>
+  <div id="guide">
+    <svg id="arrow" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 4 L54 56 L32 44 L10 56 Z" fill="var(--volta)"/></svg>
+    <div class="t"><div>Até a origem <b id="gRem">—</b></div><div id="gOff">—</div></div>
+  </div>
+</div>
+<footer>
+  <button class="p" id="bStart">Iniciar ida</button>
+  <button id="bMark" disabled>Marcar ponto</button>
+  <button class="v" id="bBack" disabled>Voltar</button>
+</footer>
+</div>
+
+<dialog id="dStart">
+  <h2>Iniciar trilha</h2>
+  <p>Fique parado no ponto de partida. Segure o celular de pé, na sua frente, apontado para onde você anda.</p>
+  <label for="mode">Como medir o caminho</label>
+  <select id="mode">
+    <option value="auto">Automático: passos + bússola, corrigidos pelo GPS quando ele está bom</option>
+    <option value="pdr">Só passos + bússola (prédios, subsolos)</option>
+    <option value="gps">Só GPS (ar livre, céu aberto)</option>
+  </select>
+  <label for="stepLen">Tamanho do seu passo (metros)</label>
+  <input id="stepLen" type="number" min="0.3" max="1.2" step="0.05" value="0.7" inputmode="decimal">
+  <div class="row"><button id="cStart" type="button">Cancelar</button><button class="p" id="okStart" type="button">Começar</button></div>
+</dialog>
+
+<dialog id="dMark">
+  <h2>Marcar ponto</h2>
+  <p>Dê um nome para lembrar deste lugar.</p>
+  <input id="mkName" placeholder="Ex.: elevador, porta azul, bifurcação" autocomplete="off">
+  <div class="row"><button id="cMark" type="button">Cancelar</button><button class="p" id="okMark" type="button">Salvar</button></div>
+</dialog>
+
+<dialog id="dMenu">
+  <h2>Trilhas</h2>
+  <div id="list"></div>
+  <div class="row"><button id="bNew" type="button">Nova trilha</button><button id="bExport" type="button">Exportar</button></div>
+  <div class="row"><button id="bImport" type="button">Importar arquivo</button><button id="cMenu" type="button">Fechar</button></div>
+  <input id="fImp" type="file" accept=".json,application/json" hidden>
+  <p style="margin-top:14px">Dica: no ar livre o GPS erra de 3 a 10 m. Dentro de prédios ele quase some, então o app conta seus passos e usa a bússola. Andar com o celular sempre na mesma posição deixa a medição bem melhor.</p>
+</dialog>
+
+<dialog id="dMsg"><h2 id="msgT"></h2><p id="msgB"></p><div class="row"><button class="p" id="okMsg" type="button">OK</button></div></dialog>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d');
+const R=6371000,toRad=Math.PI/180;
+
+// ---------- estado ----------
+let T=null;          // trilha atual {id,name,created,mode,stepLen,origin,ida:[[x,y]],volta:[[x,y]],marks:[{x,y,n}]}
+let phase='idle';    // idle | ida | volta
+let pos={x:0,y:0}, heading=null, gpsLast=null, steps=0;
+let view={cx:0,cy:0,s:8,follow:true}; // s = px por metro
+let wakeLock=null, watchId=null, lastVib=0;
+
+// ---------- armazenamento ----------
+const KEY='mesmaTrilha.v1';
+const loadAll=()=>{try{return JSON.parse(localStorage.getItem(KEY))||[]}catch{return[]}};
+const saveAll=a=>{try{localStorage.setItem(KEY,JSON.stringify(a))}catch{}};
+function persist(){if(!T)return;const a=loadAll().filter(t=>t.id!==T.id);a.unshift(T);saveAll(a.slice(0,30))}
+
+// ---------- utilidades ----------
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const fmt=m=>m<1000?Math.round(m)+' m':(m/1000).toFixed(2)+' km';
+function msg(t,b){$('msgT').textContent=t;$('msgB').textContent=b;$('dMsg').showModal()}
+$('okMsg').onclick=()=>$('dMsg').close();
+function geoToXY(lat,lon){const o=T.origin;return{x:(lon-o.lon)*toRad*R*Math.cos(o.lat*toRad),y:(lat-o.lat)*toRad*R}}
+function pathLen(p){let s=0;for(let i=1;i<p.length;i++)s+=dist(p[i-1],p[i]);return s}
+
+// ---------- sensores: bússola ----------
+let absSeen=false;
+function onOrient(e,abs){
+  let h=null;
+  if(typeof e.webkitCompassHeading==='number')h=e.webkitCompassHeading; // iOS
+  else if(e.alpha!=null&&(abs||e.absolute)){h=360-e.alpha;const so=(screen.orientation&&screen.orientation.angle)||0;h=(h+so)%360}
+  if(h==null)return;
+  if(heading==null)heading=h;
+  else{let d=((h-heading+540)%360)-180;heading=(heading+d*0.25+360)%360} // suaviza
+}
+window.addEventListener('deviceorientationabsolute',e=>{absSeen=true;onOrient(e,true)});
+window.addEventListener('deviceorientation',e=>{if(!absSeen)onOrient(e,false)});
+
+// ---------- sensores: passos ----------
+let accF=9.81,accHi=false,lastStep=0;
+window.addEventListener('devicemotion',e=>{
+  const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;
+  const m=Math.hypot(a.x,a.y,a.z);
+  accF=accF*0.8+m*0.2;
+  const now=performance.now();
+  if(!accHi&&accF>10.9&&now-lastStep>280){accHi=true;lastStep=now;onStep()}
+  else if(accHi&&accF<9.9)accHi=false;
+});
+function onStep(){
+  if(phase==='idle'||!T)return;
+  steps++;$('steps').textContent=steps;
+  if(T.mode==='gps'||heading==null)return;
+  pos.x+=T.stepLen*Math.sin(heading*toRad);
+  pos.y+=T.stepLen*Math.cos(heading*toRad);
+  addPoint();
+}
+
+// ---------- GPS ----------
+function onGps(p){
+  const c=p.coords;gpsLast={lat:c.latitude,lon:c.longitude,acc:c.accuracy,t:Date.now()};
+  if(phase==='idle'||!T)return updSrc();
+  if(!T.origin){if(c.accuracy>25)return updSrc();const cl=Math.cos(c.latitude*toRad);T.origin={lat:c.latitude-pos.y/(R*toRad),lon:c.longitude-pos.x/(R*toRad*cl)}}
+  const g=geoToXY(c.latitude,c.longitude);
+  if(T.mode==='gps'){
+    if(c.accuracy>40)return updSrc();
+    const k=c.accuracy<10?0.7:0.4;pos.x+=(g.x-pos.x)*k;pos.y+=(g.y-pos.y)*k;addPoint();
+  }else if(T.mode==='auto'&&c.accuracy<=12){
+    // GPS bom: puxa a posição estimada pelos passos para perto do GPS
+    const k=c.accuracy<=6?0.35:0.15;pos.x+=(g.x-pos.x)*k;pos.y+=(g.y-pos.y)*k;addPoint();
+  }
+  updSrc();
+}
+function updSrc(){
+  let s;
+  if(!T||phase==='idle')s=gpsLast?'GPS ±'+Math.round(gpsLast.acc)+' m':'—';
+  else if(T.mode==='pdr')s='Passos';
+  else if(T.mode==='gps')s=gpsLast?'GPS ±'+Math.round(gpsLast.acc)+' m':'GPS…';
+  else s=gpsLast&&gpsLast.acc<=12&&Date.now()-gpsLast.t<5000?'Passos + GPS ±'+Math.round(gpsLast.acc)+' m':'Passos (GPS fraco)';
+  $('src').textContent=s;
+}
+function startGps(){
+  if(watchId!=null||!navigator.geolocation)return;
+  watchId=navigator.geolocation.watchPosition(onGps,err=>{if(T&&T.mode==='gps')msg('Sem GPS','Não consegui acessar a localização ('+err.message+'). Confira se o navegador tem permissão de localização, ou use o modo passos + bússola.')},{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+}
+
+// ---------- trilha ----------
+function addPoint(){
+  const arr=phase==='ida'?T.ida:T.volta;const p=[+pos.x.toFixed(2),+pos.y.toFixed(2)];
+  if(!arr.length||dist(arr[arr.length-1],p)>=0.5){arr.push(p);if(arr.length%5===0)persist()}
+  if(phase==='volta')guide();
+  $('dIda').textContent=fmt(pathLen(T.ida));
+  draw();
+}
+
+async function askSensors(){
+  // iOS pede permissão explícita para movimento e orientação
+  try{if(typeof DeviceMotionEvent!=='undefined'&&DeviceMotionEvent.requestPermission)await DeviceMotionEvent.requestPermission()}catch{}
+  try{if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission)await DeviceOrientationEvent.requestPermission()}catch{}
+}
+async function keepAwake(){try{wakeLock=await navigator.wakeLock.request('screen')}catch{}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&phase!=='idle')keepAwake()});
+
+$('bStart').onclick=async()=>{
+  if(phase==='idle'){await askSensors();startGps();$('dStart').showModal()}
+  else stopAll();
+};
+$('cStart').onclick=()=>$('dStart').close();
+$('okStart').onclick=()=>{
+  $('dStart').close();
+  const mode=$('mode').value,sl=Math.min(1.2,Math.max(0.3,parseFloat($('stepLen').value)||0.7));
+  try{localStorage.setItem(KEY+'.pref',JSON.stringify({mode,sl}))}catch{}
+  const d=new Date();
+  T={id:Date.now().toString(36),name:'Trilha '+d.toLocaleDateString('pt-BR')+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),created:d.getTime(),mode,stepLen:sl,origin:gpsLast?{lat:gpsLast.lat,lon:gpsLast.lon}:null,ida:[[0,0]],volta:[],marks:[{x:0,y:0,n:'Início'}]};
+  pos={x:0,y:0};steps=0;phase='ida';view.follow=true;
+  setUi();keepAwake();persist();draw();
+  setTimeout(()=>{if(T.mode!=='gps'&&heading==null)msg('Bússola indisponível','O navegador não está enviando a direção do celular. Sem ela o modo passos não funciona. Tente o Chrome no Android ou o Safari no iPhone, e permita "Movimento e orientação".')},3000);
+};
+function stopAll(){phase='idle';persist();setUi();try{wakeLock&&wakeLock.release()}catch{};$('guide').style.display='none'}
+$('bBack').onclick=()=>{
+  if(phase==='ida'){phase='volta';T.volta=[[+pos.x.toFixed(2),+pos.y.toFixed(2)]];persist();setUi();guide();draw()}
+  else if(phase==='volta'){stopAll()}
+};
+$('bMark').onclick=()=>{$('mkName').value='';$('dMark').showModal();$('mkName').focus()};
+$('cMark').onclick=()=>$('dMark').close();
+$('okMark').onclick=()=>{T.marks.push({x:pos.x,y:pos.y,n:$('mkName').value.trim()||'Ponto '+T.marks.length});persist();$('dMark').close();draw()};
+
+function setUi(){
+  const b=$('bStart'),v=$('bBack');
+  b.textContent=phase==='idle'?'Iniciar ida':'Parar';b.className=phase==='idle'?'p':'';
+  $('bMark').disabled=phase==='idle';
+  v.disabled=phase==='idle';v.textContent=phase==='volta'?'Cheguei':'Voltar';
+  $('st').textContent=phase==='idle'?(T?'Trilha salva':'Parado'):phase==='ida'?'Gravando a ida':'Voltando';
+  $('guide').style.display=phase==='volta'?'flex':'none';
+  updSrc();
+}
+
+// ---------- guia da volta ----------
+function guide(){
+  const P=T.ida;if(P.length<2)return;
+  const me=[pos.x,pos.y];
+  // ponto mais próximo da trilha de ida
+  let bi=0,bd=1e9;for(let i=0;i<P.length;i++){const d=dist(P[i],me);if(d<bd){bd=d;bi=i}}
+  // alvo: ~4 m adiante no caminho de volta (em direção ao início)
+  let j=bi,acc=0;while(j>0&&acc<4){acc+=dist(P[j],P[j-1]);j--}
+  const tgt=bd>6?P[bi]:P[j];
+  let rem=bd;for(let i=bi;i>0;i--)rem+=dist(P[i],P[i-1]);
+  $('gRem').textContent=fmt(rem);
+  $('gOff').textContent=bd<3?'Na trilha':'Fora da trilha: '+fmt(bd);
+  $('gOff').style.color=bd<3?'':'var(--volta)';
+  const brg=Math.atan2(tgt[0]-me[0],tgt[1]-me[1])/toRad;
+  const rel=(((heading==null?brg:brg-heading)%360)+540)%360-180;
+  $('arrow').style.transform='rotate('+rel+'deg)';
+  if(bd>6&&Date.now()-lastVib>4000&&navigator.vibrate){navigator.vibrate([200,100,200]);lastVib=Date.now()}
+  if(rem<3&&navigator.vibrate&&!guide.done){navigator.vibrate(600);guide.done=true;$('gOff').textContent='Você chegou ao início'}
+  if(rem>=3)guide.done=false;
+}
+setInterval(()=>{if(phase==='volta')guide();if(phase!=='idle')draw()},300);
+
+// ---------- desenho ----------
+function resize(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=r.width*d;cv.height=r.height*d;ctx.setTransform(d,0,0,d,0,0);draw()}
+new ResizeObserver(resize).observe(cv);
+function W2S(x,y){const r=cv.getBoundingClientRect();return[r.width/2+(x-view.cx)*view.s,r.height/2-(y-view.cy)*view.s]}
+function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim()}
+function draw(){
+  const r=cv.getBoundingClientRect(),w=r.width,h=r.height;
+  if(view.follow&&phase!=='idle'){view.cx=pos.x;view.cy=pos.y}
+  ctx.clearRect(0,0,w,h);
+  // grade
+  const ink=css('--ink'),line=css('--line');
+  let g=1;for(const c of[1,2,5,10,20,50,100,200,500,1000])if(c*view.s>=40){g=c;break}
+  ctx.strokeStyle=line;ctx.lineWidth=1;ctx.beginPath();
+  const x0=view.cx-w/2/view.s,x1=view.cx+w/2/view.s,y0=view.cy-h/2/view.s,y1=view.cy+h/2/view.s;
+  for(let x=Math.floor(x0/g)*g;x<=x1;x+=g){const[sx]=W2S(x,0);ctx.moveTo(sx,0);ctx.lineTo(sx,h)}
+  for(let y=Math.floor(y0/g)*g;y<=y1;y+=g){const[,sy]=W2S(0,y);ctx.moveTo(0,sy);ctx.lineTo(w,sy)}
+  ctx.stroke();
+  // escala e norte
+  ctx.fillStyle=css('--mut');ctx.font='13px system-ui';ctx.fillText('quadrado = '+g+' m',12,72);
+  ctx.fillText('N ↑',w-40,h-14);
+  if(!T){ctx.fillStyle=css('--mut');ctx.font='16px system-ui';ctx.textAlign='center';ctx.fillText('Toque em "Iniciar ida" no ponto de partida',w/2,h/2);ctx.textAlign='start';return}
+  const line2=(p,c,wd,dash)=>{if(p.length<2)return;ctx.strokeStyle=c;ctx.lineWidth=wd;ctx.lineJoin=ctx.lineCap='round';ctx.setLineDash(dash||[]);ctx.beginPath();p.forEach((q,i)=>{const[sx,sy]=W2S(q[0],q[1]);i?ctx.lineTo(sx,sy):ctx.moveTo(sx,sy)});ctx.stroke();ctx.setLineDash([])};
+  line2(T.ida,css('--ida'),6);
+  line2(T.volta,css('--volta'),3,[8,6]);
+  // marcas
+  ctx.font='600 13px system-ui';
+  for(const m of T.marks){const[sx,sy]=W2S(m.x,m.y);ctx.fillStyle=css('--mk');ctx.beginPath();ctx.arc(sx,sy,7,0,7);ctx.fill();ctx.fillStyle=ink;ctx.fillText(m.n,sx+10,sy-8)}
+  // eu
+  if(phase!=='idle'){
+    const[sx,sy]=W2S(pos.x,pos.y);
+    if(heading!=null){ctx.save();ctx.translate(sx,sy);ctx.rotate(heading*toRad);ctx.fillStyle=phase==='volta'?css('--volta'):css('--ida');ctx.globalAlpha=.35;ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,34,-Math.PI/2-.45,-Math.PI/2+.45);ctx.fill();ctx.restore()}
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(sx,sy,10,0,7);ctx.fill();
+    ctx.fillStyle=phase==='volta'?css('--volta'):css('--ida');ctx.beginPath();ctx.arc(sx,sy,7,0,7);ctx.fill();
+  }
+}
+function fit(){
+  if(!T)return;const pts=T.ida.concat(T.volta,T.marks.map(m=>[m.x,m.y]),[[pos.x,pos.y]]);
+  let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const p of pts){a=Math.min(a,p[0]);b=Math.max(b,p[0]);c=Math.min(c,p[1]);d=Math.max(d,p[1])}
+  const r=cv.getBoundingClientRect();view.cx=(a+b)/2;view.cy=(c+d)/2;view.s=Math.max(.2,Math.min(60,Math.min(r.width/(b-a+10),r.height/(d-c+10))));view.follow=false;draw();
+}
+$('bFit').onclick=fit;
+$('bFollow').onclick=()=>{view.follow=true;if(phase==='idle'&&T){view.cx=0;view.cy=0}draw()};
+
+// arrastar e pinçar
+const ptr=new Map();let pinch0=null;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY])});
+cv.addEventListener('pointermove',e=>{
+  if(!ptr.has(e.pointerId))return;const old=ptr.get(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ptr.size===1){view.follow=false;view.cx-=(e.clientX-old[0])/view.s;view.cy+=(e.clientY-old[1])/view.s;draw()}
+  else if(ptr.size===2){const[p,q]=[...ptr.values()];const d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(pinch0){view.s=Math.max(.2,Math.min(80,view.s*d/pinch0));draw()}pinch0=d}
+});
+const up=e=>{ptr.delete(e.pointerId);if(ptr.size<2)pinch0=null};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{e.preventDefault();view.s=Math.max(.2,Math.min(80,view.s*(e.deltaY<0?1.15:1/1.15)));draw()},{passive:false});
+
+// ---------- menu ----------
+function esc(s){return String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')}
+function renderList(){
+  const a=loadAll();
+  $('list').innerHTML=a.length?a.map(t=>'<div><span>'+esc(t.name)+'<br><small>'+fmt(pathLen(t.ida))+' · '+esc(t.mode)+'</small></span><button data-o="'+esc(t.id)+'">Abrir</button><button data-d="'+esc(t.id)+'">Apagar</button></div>').join(''):'<p>Nenhuma trilha salva ainda.</p>';
+}
+$('bMenu').onclick=()=>{renderList();$('dMenu').showModal()};
+$('cMenu').onclick=()=>$('dMenu').close();
+$('list').onclick=async e=>{
+  const o=e.target.dataset.o,d=e.target.dataset.d;
+  if(o){if(phase!=='idle')stopAll();await askSensors();startGps();keepAwake();steps=0;T=loadAll().find(t=>t.id===o);pos={x:T.ida.at(-1)[0],y:T.ida.at(-1)[1]};$('dIda').textContent=fmt(pathLen(T.ida));$('dMenu').close();setUi();fit();
+    // permite voltar por uma trilha salva: começa do fim da ida
+    phase='ida';setUi();$('st').textContent='Trilha aberta: toque em Voltar quando estiver no fim dela';}
+  if(d){if(e.target.textContent!=='Confirmar'){e.target.textContent='Confirmar';return}saveAll(loadAll().filter(t=>t.id!==d));if(T&&T.id===d){T=null;stopAll()}renderList();draw()}
+};
+$('bNew').onclick=()=>{if(phase!=='idle')stopAll();T=null;$('dMenu').close();setUi();draw()};
+$('bExport').onclick=()=>{
+  if(!T){msg('Nada para exportar','Abra ou grave uma trilha primeiro.');return}
+  const url=URL.createObjectURL(new Blob([JSON.stringify(T)],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download=T.name.replace(/[^\w\- ]/g,'_')+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+};
+$('bImport').onclick=()=>$('fImp').click();
+$('fImp').onchange=async()=>{
+  try{const t=JSON.parse(await $('fImp').files[0].text());if(!Array.isArray(t.ida))throw 0;t.id=t.id||Date.now().toString(36);t.volta=t.volta||[];t.marks=t.marks||[];const a=loadAll().filter(x=>x.id!==t.id);a.unshift(t);saveAll(a);renderList()}
+  catch{msg('Arquivo inválido','Esse arquivo não parece ser uma trilha exportada por este app.')}
+};
+
+// preferências
+try{const p=JSON.parse(localStorage.getItem(KEY+'.pref'));if(p){$('mode').value=p.mode;$('stepLen').value=p.sl}}catch{}
+if(!isSecureContext)msg('Abra por https','O navegador só libera GPS e sensores em páginas https. Abra o app pelo link publicado.');
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+setUi();resize();
+}
+</script>
+</body>
+</html>
